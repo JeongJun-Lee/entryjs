@@ -50,7 +50,7 @@ type DetectedObject = {
 };
 type IndicatorType = 'pose' | 'face' | 'object';
 
-const { Entry, Lang } = window;
+const { Entry } = window; // Lang은 언어 전환 시 교체되므로 매번 전역 Lang을 참조
 
 export const getInputList = async () => {
     if (navigator.mediaDevices) {

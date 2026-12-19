@@ -7,6 +7,7 @@ export const classes = [
 ];
 const SCALAR_VALUE = 127.5;
 const SIZE = 224;
+const TRAIN_ASPECT = 4 / 3; // ai_learning_image.html 학습 카메라 640x480
 class ImageLearning {
     _type = null;
     _url = '';
@@ -100,17 +101,55 @@ class ImageLearning {
         });
     }
 
+    getVideoCandidates() {
+        // 비디오 감지(VideoUtils)와 손·사람 인식(mediaPipe)이 각자 카메라 video를 가질 수 있음.
+        // 초기화 여부만으로 고르면 프레임이 없는(검은) video를 읽어 예측이 한 값에 고정되므로,
+        // 실제로 프레임이 들어오는(live) video를 앞에 두고 후보 전체를 돌려준다.
+        const candidates = [VideoUtils, Entry.VideoUtils, mediaPipeUtils]
+            .filter((utils) => utils && utils.isInitialized && utils.video)
+            .map((utils) => utils.video)
+            .filter((video, index, list) => list.indexOf(video) === index);
+        return [
+            ...candidates.filter(isLiveVideo),
+            ...candidates.filter((video) => !isLiveVideo(video)),
+        ];
+    }
+
     getVideo() {
-        if (VideoUtils.isInitialized) {
-            return VideoUtils.video;
+        return this.getVideoCandidates()[0] || null;
+    }
+
+    // 후보 video를 차례로 캔버스에 그려 실제 화면이 담긴 첫 프레임을 찾는다.
+    _drawCameraFrame(context) {
+        for (const video of this.getVideoCandidates()) {
+            try {
+                context.clearRect(0, 0, SIZE, SIZE);
+                // 학습 창은 640x480(4:3)으로 촬영하므로, 에디터 카메라(640x360, 16:9)는
+                // 가운데 4:3 영역만 잘라 학습 때와 같은 화각·비율로 맞춘다.
+                const vw = video.videoWidth || video.width;
+                const vh = video.videoHeight || video.height;
+                let sx = 0;
+                let sy = 0;
+                let sw = vw;
+                let sh = vh;
+                if (vw && vh) {
+                    if (vw / vh > TRAIN_ASPECT) {
+                        sw = vh * TRAIN_ASPECT;
+                        sx = (vw - sw) / 2;
+                    } else {
+                        sh = vw / TRAIN_ASPECT;
+                        sy = (vh - sh) / 2;
+                    }
+                }
+                context.drawImage(video, sx, sy, sw, sh, 0, 0, SIZE, SIZE);
+                if (!isBlankFrame(context)) {
+                    return true;
+                }
+            } catch (e) {
+                // 아직 그릴 수 없는 video는 건너뜀
+            }
         }
-        if (Entry.VideoUtils && Entry.VideoUtils.isInitialized) {
-            return Entry.VideoUtils.video;
-        }
-        if (mediaPipeUtils.isInitialized) {
-            return mediaPipeUtils.video;
-        }
-        return null;
+        return false;
     }
     async startPredict() {
         console.log('[ImageLearning] startPredict called. isLoaded:', this.isLoaded, 'isPredicting:', this._isPredicting);
@@ -119,7 +158,7 @@ class ImageLearning {
         }
 
         this._isPredicting = true;
-        if (!this.captureCanvas) {
+        if (!this._captureCanvas) {
             this._captureCanvas = document.createElement('canvas');
             this._captureCanvas.width = SIZE;
             this._captureCanvas.height = SIZE;
@@ -129,13 +168,12 @@ class ImageLearning {
             if (!this._isPredicting) {
                 return;
             }
-            const video = this.getVideo();
-            if (!video) {
+            const context = this._captureCanvas.getContext('2d');
+            // 화면이 담긴 프레임이 없으면(카메라 준비 중 등) 검은 화면으로 예측하지 않고 다음 프레임을 기다림
+            if (!this._drawCameraFrame(context)) {
                 this._captureTimeoutClear = requestAnimationFrame(predictLoop);
                 return;
             }
-            const context = this._captureCanvas.getContext('2d');
-            context.drawImage(video, 0, 0, SIZE, SIZE);
 
             try {
                 this._result = await this.predict(this._captureCanvas);
@@ -163,12 +201,13 @@ class ImageLearning {
             let logits;
             if (this._isOfflineHead && this._mobilenetModel) {
                 // Offline head model: MobileNet embedding → dense head
-                // Normalize to [-1, 1] to match mobilenet.infer() preprocessing
+                // 학습 창의 mobilenet.infer()와 동일한 전처리: 로컬 MobileNet은 TF Hub 모델
+                // (inputRange [0, 1])이므로 [0, 1]로 정규화한다. [-1, 1]로 넣으면 임베딩이
+                // 왜곡되어 예측 확률이 한 값에 고정됨.
                 const pixelTensor = tf.browser.fromPixels(canvas)
-                    .resizeBilinear([224, 224])
+                    .resizeBilinear([224, 224], true)
                     .toFloat()
-                    .div(tf.scalar(127.5))
-                    .sub(tf.scalar(1))
+                    .div(tf.scalar(255))
                     .expandDims(0);
                 const embedding = this._inferMobileNet(pixelTensor);
                 logits = this.model.predict(embedding);
@@ -327,4 +366,23 @@ function base64ToArrayBuffer(base64) {
         bytes[i] = binaryString.charCodeAt(i);
     }
     return bytes.buffer;
+}
+
+function isLiveVideo(video) {
+    const stream = video.srcObject;
+    const tracks = stream && typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
+    // readyState >= 2 (HAVE_CURRENT_DATA): 현재 프레임을 그릴 수 있음
+    return tracks.some((track) => track.readyState === 'live') && video.readyState >= 2;
+}
+
+// 성기게 샘플링해 모든 픽셀이 (거의) 검거나 투명하면 빈 프레임으로 본다.
+function isBlankFrame(context) {
+    const { data } = context.getImageData(0, 0, SIZE, SIZE);
+    const step = 4 * 97; // 약 500개 픽셀 샘플
+    for (let i = 0; i < data.length; i += step) {
+        if (data[i + 3] > 0 && data[i] + data[i + 1] + data[i + 2] > 24) {
+            return false;
+        }
+    }
+    return true;
 }
