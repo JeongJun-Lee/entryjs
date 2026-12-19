@@ -1,5 +1,6 @@
 import AudioUtils from '../../util/audioUtils';
 import _clamp from 'lodash/clamp';
+import { ensureOnline } from '../../util/networkGuard';
 
 Entry.AI_UTILIZE_BLOCK.audio = {
     name: 'audio',
@@ -176,6 +177,10 @@ Entry.AI_UTILIZE_BLOCK.audio.getBlocks = function () {
                 }
                 try {
                     const language = script.getField('LANG', script);
+                    // 우즈베크어는 로컬 Vosk(오프라인), 그 외 언어는 서버 STT가 필요
+                    if (language !== 'Uzb' && !ensureOnline()) {
+                        return;
+                    }
                     if (language === 'Kor') {
                         Entry.container.sttValue.setName(
                             `${Lang.template.voice_title_text}:${Lang.Blocks.korean_s}`
@@ -276,6 +281,10 @@ Entry.AI_UTILIZE_BLOCK.audio.getBlocks = function () {
                     const time = _clamp(script.getNumberValue('TIME'), 1, 60);
 
                     const language = script.getField('LANG', script);
+                    // 우즈베크어는 로컬 Vosk(오프라인), 그 외 언어는 서버 STT가 필요
+                    if (language !== 'Uzb' && !ensureOnline()) {
+                        return;
+                    }
                     if (language === 'Kor') {
                         Entry.container.sttValue.setName(
                             `${Lang.template.voice_title_text}:${Lang.Blocks.korean_s}`

@@ -4,6 +4,11 @@
  */
 
 const { voiceApiConnect } = require('./audioSocket');
+const { notifyRequestFailure } = require('./networkGuard');
+
+// audioSocket.voiceApiConnect와 동일 기준: 우즈베크어는 로컬 Vosk STT 사용
+const isLocalSttLanguage = (language) =>
+    language === 'Uzb' || language === 'uz' || language === 'uz-UZ';
 
 const STATUS_CODE = {
     CONNECTED: 'CONNECTED',
@@ -278,6 +283,10 @@ class AudioUtils {
                 );
             } catch (err) {
                 console.error('[audioUtils] Connection to STT server failed:', err);
+                // 우즈베크어 외 언어는 서버 STT: 연결 실패 원인(인터넷 미연결 / 서버 오류) 안내 후 실행 중지
+                if (!isLocalSttLanguage(language)) {
+                    notifyRequestFailure();
+                }
                 this.isRecording = false;
                 resolve('-');
                 return;
@@ -490,6 +499,10 @@ class AudioUtils {
                 );
             } catch (err) {
                 console.error('[audioUtils] Connection to STT server failed (timed):', err);
+                // 우즈베크어 외 언어는 서버 STT: 연결 실패 원인(인터넷 미연결 / 서버 오류) 안내 후 실행 중지
+                if (!isLocalSttLanguage(language)) {
+                    notifyRequestFailure();
+                }
                 this.isRecording = false;
                 this.isTimedRecord = false;
                 resolve('-');

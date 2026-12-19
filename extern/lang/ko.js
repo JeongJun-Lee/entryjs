@@ -5602,6 +5602,8 @@ Lang.Msgs = {
     ai_utilize_tts_description:
         'nVoice 음성합성 기술로 다양한 목소리로 문장을 읽는 블록모음 입니다. ',
     uzbek_tts_fallback: '서버가 동작하지 않아, 로컬 음성으로 대신합니다.',
+    internet_required: '이 블록은 인터넷 연결이 필요합니다. 인터넷 연결을 확인한 후 다시 실행해 주세요.',
+    server_error: '서버에서 오류가 발생해 이 블록을 실행할 수 없습니다. 잠시 후 다시 시도해 주세요.',
     hardware_need_update_title: '업데이트 안내',
     hardware_need_update_content:
         '보안 업데이트로 인해 하드웨어 연결 프로그램은\n1.9.64 버전 이상만 사용할 수 있습니다.\n더 낮은 버전이라면 최신 버전을 다운로드 받아 주세요.',
