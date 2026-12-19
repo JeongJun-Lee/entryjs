@@ -88,7 +88,7 @@ class AudioUtils {
         this.incompatBrowserChecker();
         const mediaStream = await this.getMediaStream();
         try {
-            Entry.addEventListener('beforeStop', () => {
+            Entry.addPersistentEventListener('beforeStop', () => {
                 this.improperStop();
             });
 

@@ -263,7 +263,7 @@ class MediaPipeUtils {
         this.canvasVideo = GEHelper.getVideoElement(video);
         GEHelper.hFlipVideoElement(this.allCanvases as PIXI.Sprite[] | createjs.Bitmap[]);
         this.video = video;
-        Entry.addEventListener('beforeStop', this.reset.bind(this));
+        Entry.addPersistentEventListener('beforeStop', this.reset.bind(this));
         this.isInitialized = true;
         this.initMotionWorkerEvent();
     }

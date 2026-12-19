@@ -22,6 +22,8 @@ Entry.init = function(container, options) {
     Entry.assert(!!container, 'root container must be provided');
 
     this.events_ = {};
+    // 모듈 싱글턴(audio/video/mediaPipe)의 beforeStop 등 리스너 복원
+    Entry.restorePersistentEventListeners();
     this.interfaceState = {
         menuWidth: 264,
     };

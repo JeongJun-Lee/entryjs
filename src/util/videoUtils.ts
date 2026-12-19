@@ -250,8 +250,8 @@ class VideoUtils implements MediaUtilsInterface {
                 }
             };
 
-            Entry.addEventListener('beforeStop', this.reset.bind(this));
-            Entry.addEventListener('run', this.initialSetup.bind(this));
+            Entry.addPersistentEventListener('beforeStop', this.reset.bind(this));
+            Entry.addPersistentEventListener('run', this.initialSetup.bind(this));
             this.motionWorker.postMessage({
                 type: 'init',
                 width: this.CANVAS_WIDTH,
