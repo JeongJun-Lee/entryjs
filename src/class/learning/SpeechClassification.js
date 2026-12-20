@@ -1,5 +1,6 @@
 import * as tf from '@tensorflow/tfjs';
 export const classes = ['ai_learning_speech'];
+const BACKGROUND_NOISE = '_background_noise_';
 
 class Classification {
     _type = null;
@@ -16,6 +17,8 @@ class Classification {
         this._url = url;
         this._labels = labels;
         this._recordTime = recordTime;
+        // 모델 출력 순서대로의 라벨(학습 창 transferRecognizer.wordLabels() 기준, 배경 소음 포함)
+        this._outputLabels = (modelArtifacts && modelArtifacts.outputLabels) || null;
         // Store the load promise so predict() can await it if called before loading completes
         this._loadPromise = this.load(url, modelArtifacts);
     }
@@ -27,9 +30,12 @@ class Classification {
     getResult(index) {
         const result = this._result || [];
         const defaultResult = { probability: 0, className: '' };
-        if (index !== undefined && index > -1) {
+        if (index !== undefined && index !== null) {
+            // 드롭다운은 라벨 이름을 넘김. 이름이 숫자('0','1' 등)일 때 인덱스로 오해하지 않도록 이름 일치를 먼저 확인
+            const label = resolveLabel(this._labels, index);
             return (
-                result.find(({ className }) => className === this._labels[index]) || defaultResult
+                result.find(({ className }) => String(className) === String(label)) ||
+                defaultResult
             );
         }
         return result[0] || defaultResult;
@@ -67,15 +73,17 @@ class Classification {
         if (!logits) return [];
         const values = Array.from(await logits.data());
         
-        // The transferRecognizer ALWAYS outputs _background_noise_ at index 0.
-        // We slice it off to align the remaining probabilities with our user-defined labels.
-        const userValues = values.slice(1);
-        
-        return userValues
-            .map((probability, index) => ({
-                className: this._labels[index] || index,
-                probability,
-            }))
+        // transferRecognizer의 출력 순서는 wordLabels()의 정렬 순서이며 '_background_noise_'를 포함한다.
+        // 학습 창의 클래스 id는 숫자(Date.now 기반)라 정렬 시 배경 소음이 맨 뒤에 온다.
+        // 저장된 outputLabels가 있으면 그 순서로, 없으면(이전 .entm) 앞에서부터 라벨 수만큼 대응시킨다.
+        const outputLabels =
+            this._outputLabels && this._outputLabels.length === values.length
+                ? this._outputLabels
+                : values.map((_, index) => this._labels[index] ?? null);
+
+        return values
+            .map((probability, index) => ({ className: outputLabels[index], probability }))
+            .filter(({ className }) => className !== null && className !== undefined && className !== BACKGROUND_NOISE)
             .sort((a, b) => b.probability - a.probability);
     }
 
@@ -270,3 +278,12 @@ class Classification {
 }
 
 export default Classification;
+
+// 라벨 이름과 일치하면 그대로, 아니면 인덱스로 해석
+function resolveLabel(labels, indexOrName) {
+    const list = labels || [];
+    if (list.some((name) => String(name) === String(indexOrName))) {
+        return indexOrName;
+    }
+    return list[indexOrName] ?? indexOrName;
+}

@@ -25,7 +25,8 @@ class Classification {
         const result = this.#popup?.result || [];
         const defaultResult = { probability: 0, className: '' };
         if (indexOrName !== undefined && indexOrName !== null) {
-            const label = this.#labels[indexOrName] || indexOrName;
+            // 드롭다운은 라벨 이름을 넘김. 이름이 숫자('0','1' 등)일 때 인덱스로 오해하지 않도록 이름 일치를 먼저 확인
+            const label = resolveLabel(this.#labels, indexOrName);
             return (
                 result.find(({ className }) => String(className) === String(label)) || defaultResult
             );
@@ -54,3 +55,12 @@ class Classification {
 }
 
 export default Classification;
+
+// 라벨 이름과 일치하면 그대로, 아니면 인덱스로 해석
+function resolveLabel(labels, indexOrName) {
+    const list = labels || [];
+    if (list.some((name) => String(name) === String(indexOrName))) {
+        return indexOrName;
+    }
+    return list[indexOrName] ?? indexOrName;
+}
