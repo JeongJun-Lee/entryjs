@@ -24,13 +24,16 @@ class LearningBase {
 
     chart: any = null;
     predictResult: any = null;
+    onStop: (() => void) | null = null;
 
     constructor(params: any = {}) {
         this.view = new LearningView({ name: params.name || '', status: 0 });
         // 정지시 data 초기화.
-        Entry.addEventListener('stop', () => {
+        // destroy()에서 해제해야 교체된(이전) 모듈이 정지 때마다 다시 init/load 되지 않음
+        this.onStop = () => {
             this.init({ ...params });
-        });
+        };
+        Entry.addEventListener('stop', this.onStop);
         this.init({ ...params });
     }
 
@@ -93,6 +96,10 @@ class LearningBase {
     }
 
     destroy() {
+        if (this.onStop) {
+            Entry.removeEventListener('stop', this.onStop);
+            this.onStop = null;
+        }
         this.view.destroy();
         if (this.chart) {
             this.chart.destroy();

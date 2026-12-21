@@ -254,8 +254,20 @@ class Svm extends LearningBase {
             }
             return 0;
         });
+        // 오프라인 학습 창은 Min-Max 스케일링한 데이터로 학습하므로 예측 입력도 같은 범위로 변환
+        const scaling = this.result?.scaling;
+        const scaledArray = Array.isArray(scaling)
+            ? encodedArray.map((val, index) => {
+                  const range = scaling[index];
+                  if (!range) {
+                      return val;
+                  }
+                  const diff = range.max - range.min;
+                  return diff === 0 ? 0 : (val - range.min) / diff;
+              })
+            : encodedArray;
 
-        const xs = [encodedArray];
+        const xs = [scaledArray];
         const preds = this.model.predict(xs);
         this.predictResult = preds.map((target) => ({
             className: this.valueMap[target + 1],

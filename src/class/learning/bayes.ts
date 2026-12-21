@@ -88,8 +88,7 @@ class Naivebayes {
     public async categorize(text: string) {
         // let maxProbability = -Infinity;
         // let chosenCategory = null;
-        let totalProbabilities = 0;
-        const categoryProbabilities: {[key: string]: number} = {};
+        const logProbabilities: {[key: string]: number} = {};
         const tokens = await this.tokenizer(text);
         const frequencyTable = this.frequencyTable(tokens);
         Object
@@ -108,16 +107,23 @@ class Naivebayes {
                 //     maxProbability = logProbability;
                 //     chosenCategory = category;
                 // }
-                const expected = Math.exp(logProbability);
-                totalProbabilities = totalProbabilities + expected;
-                categoryProbabilities[category] = expected;
+                logProbabilities[category] = logProbability;
             });
-        const probabilities = Object
-            .keys(categoryProbabilities)
-            .map((category) => ({
-                className: category,
-                probability: categoryProbabilities[category] /= totalProbabilities
-            }));
+        // log-sum-exp: 문장이 길면 exp(log) 가 0 으로 언더플로되어 0/0 = NaN 이 되므로 최댓값을 빼고 정규화
+        const categories = Object.keys(logProbabilities);
+        const finite = categories.map((c) => logProbabilities[c]).filter((v) => Number.isFinite(v));
+        const maxLog = finite.length ? Math.max(...finite) : 0;
+        const expected: {[key: string]: number} = {};
+        let total = 0;
+        categories.forEach((c) => {
+            const v = Number.isFinite(logProbabilities[c]) ? Math.exp(logProbabilities[c] - maxLog) : 0;
+            expected[c] = v;
+            total += v;
+        });
+        const probabilities = categories.map((category) => ({
+            className: category,
+            probability: total > 0 ? expected[category] / total : 1 / categories.length,
+        }));
         return sortBy(probabilities,['probability']).reverse();
     }
 

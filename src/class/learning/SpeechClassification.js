@@ -49,8 +49,9 @@ class Classification {
     }
 
     isTrained() {
-        // Model is considered "trained" once it has been loaded from artifacts/URL
-        return this.isLoaded === true;
+        // load()는 모델이 없어도 isLoaded를 true로 두므로, 실제 모델이 복원됐는지까지 확인
+        // (다른 학습 모듈들과 동일: 모델 없으면 블록이 no_model_error 토스트 후 실행 중지)
+        return this.isLoaded === true && !!this.model;
     }
 
     openInputPopup() {
@@ -217,9 +218,7 @@ class Classification {
         let tensor = input;
         let createdTensor = false;
         if (input.data && input.frameSize) {
-            const { data, frameSize } = input;
-            const numFrames = data.length / frameSize;
-            tensor = tf.tensor4d(data, [1, numFrames, frameSize, 1]);
+            tensor = toModelInput(input.data, input.frameSize, this.model.inputs[0].shape[1]);
             createdTensor = true;
         }
         const logits = this.model.predict(tensor);
@@ -286,4 +285,35 @@ function resolveLabel(labels, indexOrName) {
         return indexOrName;
     }
     return list[indexOrName] ?? indexOrName;
+}
+
+// 학습(speech-commands transfer)과 같은 입력으로 맞춤:
+// 1) 모델 입력 길이(43프레임≈1초)만큼, 가장 소리가 큰 프레임을 가운데로 하는 구간을 고르고
+//    (짧으면 가장 조용한 값으로 채움) 2) 스펙트로그램 단위로 z-score 정규화
+function toModelInput(data, frameSize, modelFrames) {
+    const totalFrames = Math.floor(data.length / frameSize);
+    const numFrames = modelFrames || totalFrames;
+    let loudest = 0;
+    let loudestSum = -Infinity;
+    let minValue = Infinity;
+    for (let i = 0; i < totalFrames; i++) {
+        let sum = 0;
+        for (let j = 0; j < frameSize; j++) {
+            const v = data[i * frameSize + j];
+            sum += v;
+            if (v < minValue) minValue = v;
+        }
+        if (sum > loudestSum) {
+            loudestSum = sum;
+            loudest = i;
+        }
+    }
+    const start = Math.max(0, Math.min(loudest - Math.floor(numFrames / 2), totalFrames - numFrames));
+    const out = new Float32Array(numFrames * frameSize).fill(Number.isFinite(minValue) ? minValue : 0);
+    out.set(data.subarray(start * frameSize, Math.min(totalFrames, start + numFrames) * frameSize));
+    return tf.tidy(() => {
+        const x = tf.tensor4d(out, [1, numFrames, frameSize, 1]);
+        const { mean, variance } = tf.moments(x);
+        return x.sub(mean).div(variance.sqrt().add(1e-7));
+    });
 }

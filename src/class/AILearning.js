@@ -295,7 +295,8 @@ export default class AILearning {
         this._url = url;
         this._oid = _id;
         this.name = name;
-        this._modelId = model || id;
+        // 작품 파일에서 불러온 경우 가중치가 base64 문자열이므로 ArrayBuffer로 복원
+        this._modelId = decodeModelWeights(model || id);
         this._recordTime = recordTime;
         this.result = result;
         this._tableData = tableData;
@@ -321,7 +322,7 @@ export default class AILearning {
                 this._module.result = result;
             }
             if (this._module.load && typeof model === 'object') {
-                await this._module.load(model);
+                await this._module.load(this._modelId);
             }
         }
         this.unbanBlocks();
@@ -487,13 +488,61 @@ export default class AILearning {
             labels: this._labels,
             url: this._url,
             type: this._type,
-            id: this._modelId,
+            // TF.js 가중치(ArrayBuffer)는 JSON으로 저장하면 {}가 되어 사라지므로 base64로 저장
+            id: encodeModelWeights(this._modelId),
             _id: this._oid,
             recordTime: this._recordTime,
             trainParam: this.getTrainOption(),
             result: this.getTrainResult(),
             tableData: this._tableData,
         };
+    }
+}
+
+function isTfArtifacts(model) {
+    return !!model && typeof model === 'object' && !!model.modelTopology;
+}
+
+function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(binary);
+}
+
+function base64ToArrayBuffer(b64) {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer;
+}
+
+function encodeModelWeights(model) {
+    if (!isTfArtifacts(model) || !(model.weightData instanceof ArrayBuffer)) {
+        return model;
+    }
+    return { ...model, weightData: arrayBufferToBase64(model.weightData) };
+}
+
+function decodeModelWeights(model) {
+    if (!isTfArtifacts(model) || model.weightData instanceof ArrayBuffer) {
+        return model;
+    }
+    const b64 =
+        typeof model.weightData === 'string' ? model.weightData : model.weightDataBase64;
+    if (typeof b64 !== 'string') {
+        return model;
+    }
+    try {
+        return { ...model, weightData: base64ToArrayBuffer(b64) };
+    } catch (e) {
+        console.error('AILearning: failed to decode model weights', e);
+        return model;
     }
 }
 

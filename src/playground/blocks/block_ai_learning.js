@@ -29,6 +29,22 @@ const DropDownDynamicGenerator = {
     },
 };
 
+// 적용된 모델 종류(예: 회귀)와 블록 종류(예: 분류)가 다르면 실행하지 않고 안내 후 정지
+const withModelTypeCheck = (type, func) => async (sprite, script) => {
+    const types = Array.isArray(type) ? type : [type];
+    const moduleType = Entry.aiLearning?._module?.type;
+    if (Entry.aiLearning?.isTrained?.() && moduleType && !types.includes(moduleType)) {
+        Entry.Utils.stopProjectWithToast(script, 'IncompatibleError', {
+            toast:
+                typeof Lang !== 'undefined' && Lang.AiLearning?.model_mismatch_error
+                    ? Lang.AiLearning.model_mismatch_error
+                    : '지금 적용된 모델에서는 쓸 수 없는 블록입니다. 적용된 모델에 맞는 블록으로 바꿔 주세요.',
+        });
+        return script.callReturn();
+    }
+    return func(sprite, script);
+};
+
 const createParamBlock = ({
     name,
     length,
@@ -107,7 +123,7 @@ const createParamBlock = ({
             isNotFor: Array.isArray(type)
                 ? type.map(element => `${element}_attr_${index}`)
                 : [`${type}_attr_${index}`],
-            func: createFunc(paramsKeyMap),
+            func: withModelTypeCheck(type, createFunc(paramsKeyMap)),
             syntax: {
                 js: [],
                 py: [],
@@ -206,6 +222,16 @@ module.exports = {
                 class: 'ai_learning',
                 isNotFor: ['ai_learning_classification'],
                 func(sprite, script) {
+                    // 모델이 없으면 입력 팝업을 열지 않고 바로 중지 (다른 학습 블록과 동일)
+                    if (!Entry.aiLearning.isTrained()) {
+                        Entry.Utils.stopProjectWithToast(script, 'IncompatibleError', {
+                            toast:
+                                typeof Lang !== 'undefined' && Lang.AiLearning?.no_model_error
+                                    ? Lang.AiLearning.no_model_error
+                                    : '학습된 모델이 없습니다. 학습 창에서 다시 학습시켜 주세요.',
+                        });
+                        return script.callReturn();
+                    }
                     if (!script.isStart) {
                         script.isStart = true;
                         Entry.aiLearning.openInputPopup();
@@ -262,6 +288,16 @@ module.exports = {
                 async func(sprite, script) {
                     const mode = script.getField('MODE');
                     if (mode === 'start') {
+                        // 모델이 없으면 분류를 시작하지 않고 바로 중지
+                        if (!Entry.aiLearning.isTrained()) {
+                            Entry.Utils.stopProjectWithToast(script, 'IncompatibleError', {
+                                toast:
+                                    typeof Lang !== 'undefined' && Lang.AiLearning?.no_model_error
+                                        ? Lang.AiLearning.no_model_error
+                                        : '학습된 모델이 없습니다. 학습 창에서 다시 학습시켜 주세요.',
+                            });
+                            return script.callReturn();
+                        }
                         Entry.aiLearning.startPredict();
                     } else {
                         Entry.aiLearning.stopPredict();

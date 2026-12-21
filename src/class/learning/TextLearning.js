@@ -135,7 +135,9 @@ class TextNaiveBaye {
         const classifier = fromJson(typeof data === 'string' ? data : JSON.stringify(data));
         if (classifier) {
             this.classifier = classifier;
-            this.classifier.tokenizer = this.tokenizer;
+            // 오프라인 학습 창 모델은 학습 때와 같은 전처리로 토큰화해야 단어가 일치한다
+            const isOfflineModel = classifier.options && classifier.options.preprocess === 'offline-v1';
+            this.classifier.tokenizer = isOfflineModel ? offlineTokenizer : this.tokenizer;
             this.isLoaded = true;
         }
     }
@@ -146,6 +148,52 @@ class TextNaiveBaye {
 }
 
 export default TextNaiveBaye;
+
+// ai_learning_text.html 의 preprocessText 와 동일해야 함 (options.preprocess === 'offline-v1')
+const CYRILLIC_TO_LATIN = {
+    А: 'A', Б: 'B', В: 'V', Г: 'G', Д: 'D', Е: 'E', Ё: 'Yo', Ж: 'J',
+    З: 'Z', И: 'I', Й: 'Y', К: 'K', Л: 'L', М: 'M', Н: 'N', О: 'O',
+    П: 'P', Р: 'R', С: 'S', Т: 'T', У: 'U', Ф: 'F', Х: 'X', Ц: 'Ts',
+    Ч: 'Ch', Ш: 'Sh', Щ: 'Shq', Ъ: "'", Ы: 'I', Ь: '', Э: 'E', Ю: 'Yu', Я: 'Ya',
+    а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j',
+    з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o',
+    п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 'ts',
+    ч: 'ch', ш: 'sh', щ: 'shq', ъ: "'", ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya',
+    Ғ: "G'", ғ: "g'", Қ: 'Q', қ: 'q', Ў: "O'", ў: "o'", Ҳ: 'H', ҳ: 'h',
+};
+const UZBEK_SUFFIXES = ['ning', 'ning', 'ni', 'ga', 'da', 'dan', 'lar', 'miz', 'siz', 'lar', 'im', 'ing', 'si', 'i'];
+
+function removeUzbekSuffixes(word) {
+    let w = word.toLowerCase();
+    let changed = true;
+    while (changed) {
+        changed = false;
+        for (const s of UZBEK_SUFFIXES) {
+            if (w.endsWith(s) && w.length > s.length + 2) {
+                w = w.slice(0, -s.length);
+                changed = true;
+                break;
+            }
+        }
+    }
+    return w;
+}
+
+function offlineTokenizer(text) {
+    if (!text) {
+        return [];
+    }
+    const latin = String(text)
+        .split('')
+        .map((c) => CYRILLIC_TO_LATIN[c] ?? c)
+        .join('')
+        .replace(/[\u02BB\u02BC\u2018\u2019`]/g, "'");
+    return latin
+        .replace(/[^\p{L}\p{N}\s']/gu, ' ')
+        .split(/\s+/)
+        .filter((t) => t.length > 0)
+        .map(removeUzbekSuffixes);
+}
 
 // 라벨 이름과 일치하면 그대로, 아니면 인덱스로 해석
 function resolveLabel(labels, indexOrName) {

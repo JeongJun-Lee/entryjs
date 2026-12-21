@@ -2090,49 +2090,59 @@ Entry.Utils.createMouseEvent = function(type, event) {
 Entry.Utils.stopProjectWithToast = async (scope, message, error) => {
     let block = scope.block;
     message = message || 'Runtime Error';
-    const toast = error.toast;
+    const toast = error && error.toast;
     const engine = Entry.engine;
 
-    if (engine) {
-        await engine.toggleStop();
+    // 중지(toggleStop)를 기다리는 동안 엔진이 같은/다음 블록을 다시 실행해 이 함수가 반복 호출되면
+    // 토스트가 여러 번 쌓이므로, 중지 처리 중에는 토스트 없이 바로 끝낸다.
+    if (Entry.Utils._isStoppingWithToast) {
+        throw new Error(message);
     }
-    if (Entry.type === 'workspace') {
-        if (scope.block && 'funcBlock' in scope.block) {
-            block = scope.block.funcBlock;
-        } else if (scope.funcExecutor) {
-            block = scope.funcExecutor.scope.block;
-            Entry.Func.edit(scope.type);
+    Entry.Utils._isStoppingWithToast = true;
+    try {
+        if (engine) {
+            await engine.toggleStop();
         }
-
-        if (block) {
-            const id = block.getCode().object && block.getCode().object.id;
-            if (id) {
-                Entry.container.selectObject(block.getCode().object.id, true);
+        if (Entry.type === 'workspace') {
+            if (scope.block && 'funcBlock' in scope.block) {
+                block = scope.block.funcBlock;
+            } else if (scope.funcExecutor) {
+                block = scope.funcExecutor.scope.block;
+                Entry.Func.edit(scope.type);
             }
-            const view = block.view;
-            view && view.getBoard().activateBlock(block);
-        }
-    }
 
-    if (message === 'IncompatibleError' && Entry.toast) {
-        Entry.toast.alert(
-            Lang.Msgs.warn,
-            toast || [Lang.Workspace.check_runtime_error, Lang.Workspace.check_browser_error],
-            true
-        );
-        Entry.engine.hideAllAudioPanel();
-    }
-    if (message === 'OfflineError' && Entry.toast) {
-        Entry.toast.alert(
-            Lang.Msgs.warn,
-            toast || [
-                Lang.Workspace.check_runtime_error,
-                Lang.Workspace.offline_not_compatible_error,
-            ],
-            true
-        );
-    } else if (Entry.toast) {
-        Entry.toast.alert(Lang.Msgs.warn, Lang.Workspace.check_runtime_error, true);
+            if (block) {
+                const id = block.getCode().object && block.getCode().object.id;
+                if (id) {
+                    Entry.container.selectObject(block.getCode().object.id, true);
+                }
+                const view = block.view;
+                view && view.getBoard().activateBlock(block);
+            }
+        }
+
+        if (message === 'IncompatibleError' && Entry.toast) {
+            Entry.toast.alert(
+                Lang.Msgs.warn,
+                toast || [Lang.Workspace.check_runtime_error, Lang.Workspace.check_browser_error],
+                true
+            );
+            Entry.engine.hideAllAudioPanel();
+        }
+        if (message === 'OfflineError' && Entry.toast) {
+            Entry.toast.alert(
+                Lang.Msgs.warn,
+                toast || [
+                    Lang.Workspace.check_runtime_error,
+                    Lang.Workspace.offline_not_compatible_error,
+                ],
+                true
+            );
+        } else if (Entry.toast) {
+            Entry.toast.alert(Lang.Msgs.warn, Lang.Workspace.check_runtime_error, true);
+        }
+    } finally {
+        Entry.Utils._isStoppingWithToast = false;
     }
 
     if (error) {
