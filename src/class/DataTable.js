@@ -171,7 +171,7 @@ class DataTable {
             this.#generateView();
         }
         this.dataAnalytics.show(
-            data || { selectedIndex: this.#tables.legnth - 1, list: this.dataTables }
+            data || { selectedIndex: this.#tables.length - 1, list: this.dataTables }
         );
     }
 
