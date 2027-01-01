@@ -149,6 +149,7 @@ class LogisticRegression extends LearningBase {
             numClass,
             hasMissing,
             attrValueMaps,
+            scaler,
         } = getData(validationRate, testRate, this.table, this.trainParam);
 
         if (hasMissing) {
@@ -178,6 +179,8 @@ class LogisticRegression extends LearningBase {
                 this.trainCallback(Math.min(percent, 100));
             }
         );
+        // 이후의 평가와 예측은 원본 입력값을 그대로 사용한다
+        applyScalerToWeights(this.model.getLayer('log_dense_ws'), scaler);
         const { score, confusionMatrix } = await this.evaluate(
             this.model,
             testArr,
@@ -269,8 +272,9 @@ function createModel(inputShape, numClasses = 1) {
                 name: 'log_dense_ws',
                 inputShape: [inputShape],
                 units: numClasses,
-                activation: numClasses === 2 ? 'sigmoid' : 'softmax',
-                useBias: false,
+                // 오프라인 학습 창(ai_learning_logistic.html)과 같은 구조. 편향은 표준화를 가중치에 합칠 때도 필요하다
+                activation: 'softmax',
+                useBias: true,
                 kernelInitializer: tf.initializers.varianceScaling({}),
             }),
         ],
@@ -282,11 +286,12 @@ async function trainModel(model, inputs, outputs, trainParam, onEpochEnd) {
     const {
         batchSize = 0,
         epochs = 0,
-        optimizer: optimizerStr = 'adm',
+        optimizer: optimizerStr = 'adam',
         learningRate = 0.1,
     } = trainParam;
+    // 학습 창과 최적화 알고리즘 블록은 'adam', 예전 모델은 'adm'을 사용한다
     const optimizer =
-        optimizerStr === 'adm' ? tf.train.adam(learningRate * 1) : tf.train.sgd(learningRate * 1);
+        optimizerStr === 'sgd' ? tf.train.sgd(learningRate * 1) : tf.train.adam(learningRate * 1);
     model.compile({
         optimizer,
         loss: tf.losses.meanSquaredError,
@@ -364,9 +369,14 @@ function getData(validationRate, testRate, data, trainParam) {
         });
     const [train, validate, test] = sliceArray(dataArray, validationRate, testRate);
 
+    // 학습 데이터 기준으로 표준화한 값으로 학습한다 (원본 값이 크면 출력이 포화되어 학습이 멈춤)
+    const scaler = getStandardScaler(train.map(({ x }) => x));
+    const scale = (rows) => rows.map(({ x, y }) => ({ x: scaler.transform(x), y }));
+
     return {
-        trainData: arrayToZip(train),
-        validateData: arrayToZip(validate),
+        trainData: arrayToZip(scale(train)),
+        validateData: arrayToZip(scale(validate)),
+        scaler,
         testArr: test,
         select,
         fields: attr.map((i) => fields && fields[i] ? fields[i] : `Col ${i}`),
@@ -376,6 +386,27 @@ function getData(validationRate, testRate, data, trainParam) {
         numClass: tempMapCount[predict[0]] || 1,
         hasMissing,
     };
+}
+
+// 열마다 평균 0, 표준편차 1로 바꾸는 기준을 구한다. 값이 모두 같은 열은 invStd를 0으로 두어 판정에 쓰지 않는다
+function getStandardScaler(rows) {
+    const mean = (rows[0] || []).map((_, i) => _mean(rows.map((row) => row[i])));
+    const invStd = mean.map((m, i) => {
+        const std = Math.sqrt(_mean(rows.map((row) => (row[i] - m) ** 2)));
+        return std > 1e-9 ? 1 / std : 0;
+    });
+    return { mean, invStd, transform: (x) => x.map((v, i) => (v - mean[i]) * invStd[i]) };
+}
+
+// 표준화 계산을 가중치와 편향에 합쳐, 모델이 원본 입력값을 바로 받게 한다
+// w·((x - mean) * invStd) + b  =  (w * invStd)·x + (b - Σ w * invStd * mean)
+function applyScalerToWeights(layer, { mean, invStd }) {
+    const [kernel, bias] = layer.getWeights().map((t) => t.arraySync());
+    const newKernel = kernel.map((row, i) => row.map((w) => w * invStd[i]));
+    const newBias = bias.map((b, c) => b - _sum(newKernel.map((row, i) => row[c] * mean[i])));
+    const weights = [tf.tensor2d(newKernel), tf.tensor1d(newBias)];
+    layer.setWeights(weights);
+    weights.forEach((t) => t.dispose());
 }
 
 function sliceArray(dataArray, validationRate = 0.25, testRate = 0.2) {
