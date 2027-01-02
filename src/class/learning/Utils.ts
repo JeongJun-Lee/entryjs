@@ -70,10 +70,11 @@ export const CommonUtil = {
         const precision = precisions.reduce((a, b) => a + b, 0) / precisions.length;
         const recall = recalls.reduce((a, b) => a + b, 0) / recalls.length;
         return {
-            accuracy: toFixed((acc / total) * 100),
-            precision: toFixed(precision * 100),
-            recall: toFixed(recall * 100),
-            f1: toFixed((2 / (1 / precision + 1 / recall)) * 100),
+            // 모델의 [정확도] 블록은 오리지널 엔트리처럼 0~1 값을 돌려준다
+            accuracy: toFixed(acc / total),
+            precision: toFixed(precision),
+            recall: toFixed(recall),
+            f1: toFixed(2 / (1 / precision + 1 / recall)),
         };
     },
     arrayToMatrix(array: Array<number>, columns: number) {
