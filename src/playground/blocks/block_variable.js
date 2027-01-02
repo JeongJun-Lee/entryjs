@@ -508,6 +508,7 @@ module.exports = {
                             ],
                         },
                     ],
+                    ar: [{syntax: '%1 += %2;'}]
                 },
             },
             set_variable: {
@@ -586,6 +587,7 @@ module.exports = {
                     const variable = Entry.variableContainer.getVariable(variableId, sprite);
                     const { isRealTime_ } = variable;
 
+                    console.log('2');
                     if (!isRealTime_) {
                         variable.setValue(value);
                         return script.callReturn();
@@ -623,6 +625,7 @@ module.exports = {
                             ],
                         },
                     ],
+                    ar: [{syntax: '%1 = %2;'}]
                 },
             },
             show_variable: {

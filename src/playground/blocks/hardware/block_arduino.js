@@ -149,6 +149,21 @@ Entry.Arduino.setLanguage = function() {
                 arduino: 'Arduino',
             },
         },
+        uz: {
+          template: {
+              arduino_get_number_sensor_value: 'Analog %1 pin sensor qiymati',
+              arduino_get_digital_value: 'Raqamli %1 pin sensor qiymati',
+              arduino_toggle_led: 'Raqamli %1pinini %2 ga solzash %3',
+              arduino_toggle_pwm: 'PWM %1 pinini %2 ga solzash %3',
+              arduino_convert_scale: "%1ning doirasini %2 ~ %3 dan %4 ~ %5 ga o'zgartirgan qiymati",
+          },
+          Device: {
+              arduino: 'arduino',
+          },
+          Menus: {
+              arduino: 'Arduino',
+          },
+      },
     };
 };
 
@@ -440,6 +455,7 @@ Entry.Arduino.getBlocks = function() {
                         ],
                     },
                 ],
+                ar: [{syntax: 'analogRead(%1)'}]
             },
         },
         arduino_get_digital_value: {
@@ -494,6 +510,7 @@ Entry.Arduino.getBlocks = function() {
                         ],
                     },
                 ],
+                ar: [{syntax: 'digitalRead(%1)'}]
             },
         },
         arduino_toggle_led: {
@@ -573,6 +590,7 @@ Entry.Arduino.getBlocks = function() {
                         ],
                     },
                 ],
+                ar: [{syntax: 'digitalWrite(%1, %2);'}]
             },
         },
         arduino_toggle_pwm: {
@@ -643,6 +661,7 @@ Entry.Arduino.getBlocks = function() {
                         ],
                     },
                 ],
+                ar: [{syntax: 'digitalWrite(%1, %2);'}]
             },
         },
         arduino_convert_scale: {
@@ -791,6 +810,7 @@ Entry.Arduino.getBlocks = function() {
                         ],
                     },
                 ],
+                ar: [{syntax: 'map(%1, %2, %3, %4, %5);'}]
             },
         },
         //endregion arduino 아두이노

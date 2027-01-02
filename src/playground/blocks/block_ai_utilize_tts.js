@@ -3,6 +3,11 @@
 const { toQueryString } = require('../../util/common');
 const _trim = require('lodash/trim');
 const audioUtils = require('../../util/audioUtils').default;
+const {
+    ensureOnline,
+    notifyInternetRequired,
+    notifyRequestFailure,
+} = require('../../util/networkGuard');
 
 Entry.AI_UTILIZE_BLOCK.tts = {
     name: 'tts',
@@ -171,6 +176,16 @@ Entry.AI_UTILIZE_BLOCK.tts.getBlocks = function () {
 
             const playClova = () => {
                 console.log('TTS: Playing via Clova (Naver)');
+                // Clova는 서버 전용: 오프라인이면 알림 후 실행 중지 (Mac 전체, 한국어 텍스트 등)
+                if (isOffline) {
+                    notifyInternetRequired();
+                    resolve();
+                    return;
+                }
+                if (!ensureOnline()) {
+                    resolve();
+                    return;
+                }
                 const soundQueue = new createjs.LoadQueue(true);
                 soundQueue.installPlugin(createjs.Sound);
                 soundQueue.maintainScriptOrder = true;
@@ -200,6 +215,8 @@ Entry.AI_UTILIZE_BLOCK.tts.getBlocks = function () {
                     soundQueue.removeEventListener('complete', loadHandler);
                     soundQueue.removeEventListener('error', errorHandler);
                     soundQueue.destroy();
+                    // 실패 원인을 가려 알림 + 실행 중지 (인터넷 미연결 / 서버 오류)
+                    await notifyRequestFailure();
                     resolve();
                 };
                 soundQueue.on('complete', loadHandler);

@@ -1,7 +1,7 @@
 (self["webpackChunkentry_js"] = self["webpackChunkentry_js"] || []).push([[522],{
 
-/***/ 66522:
-/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
+/***/ 66522
+(module, __unused_webpack_exports, __webpack_require__) {
 
 var map = {
 	"./": 63083,
@@ -391,6 +391,6 @@ webpackContext.resolve = webpackContextResolve;
 module.exports = webpackContext;
 webpackContext.id = 66522;
 
-/***/ })
+/***/ }
 
 }]);
