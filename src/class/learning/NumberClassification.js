@@ -201,8 +201,9 @@ class NumberClassification {
     }
 
     setTrainOption(type, value) {
-        this.trainParam = {
-            ...this.trainParam,
+        // 판정(predict)과 재학습(train)이 읽는 #trainParam에 저장해야 블록 값이 반영된다
+        this.#trainParam = {
+            ...this.#trainParam,
             [type]: value,
         };
     }
@@ -320,7 +321,9 @@ class NumberClassification {
     predict(data) {
         const distData = [];
         const attrFiltered = this.#table?.select?.[0] || [];
-        const { attrValueMaps, trainData = [], trainLabels = [], neighbors = 3 } = this.#trainParam || {};
+        const { attrValueMaps, trainData = [], trainLabels = [] } = this.#trainParam || {};
+        // 이웃 수가 학습 데이터 수보다 크면 전체 데이터를 이웃으로 사용
+        const neighbors = Math.min(this.#trainParam?.neighbors ?? 3, trainData.length);
         const encodedData = data.map((val, index) => {
             const originalIndex = attrFiltered[index];
             const num = parseFloat(val);
